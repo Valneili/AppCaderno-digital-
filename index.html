@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Caderno Digital Mágico | Folhas Animadas</title>
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        user-select: none; /* Evita seleção acidental durante animações */
+    }
+
+    body {
+        min-height: 100vh;
+        background: linear-gradient(145deg, #7f8c8d 0%, #5d6d6e 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        font-family: 'Segoe UI', 'Courier New', monospace;
+        perspective: 1200px;
+        cursor: default;
+    }
+
+    /* --- Estrutura do caderno 3D --- */
+    .notebook-scene {
+        width: 100%;
+        max-width: 850px;
+        margin: auto;
+        position: relative;
+        transform-style: preserve-3d;
+    }
+
+    /* Container das folhas (efeito de pilha) */
+    .pages-stack {
+        position: relative;
+        width: 100%;
+        background: transparent;
+        transform-style: preserve-3d;
+        transition: transform 0.2s ease;
+    }
+
+    /* Cada folha é um "papel" com borda e textura de caderno */
+    .page {
+        position: relative;
+        background: #fffef7;
+        background-image: 
+            repeating-linear-gradient(
+                to bottom,
+                #e0e4e8 0px,
+                #e0e4e8 1px,
+                transparent 1px,
+                transparent 32px
+            ),
+            radial-gradient(circle at 10% 20%, rgba(200,180,140,0.08) 2%, transparent 2.5%);
+        background-size: 100% 32px, 28px 28px;
+        border-radius: 8px 12px 12px 8px;
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,240,0.8);
+        padding: 28px 32px 32px 42px;
+        transition: all 0.45s cubic-bezier(0.23, 1, 0.32, 1);
+        transform-origin: left center;
+        margin-bottom: 5px;
+        border-left: 6px solid #b87333;
+        /* borda amassada */
+        border-right: 1px solid #f0ede5;
+    }
+
+    /* efeito de espiral lateral */
+    .page::before {
+        content: "";
+        position: absolute;
+        left: -12px;
+        top: 30px;
+        width: 18px;
+        height: 28px;
+        background: radial-gradient(ellipse at center, #c0a56b 20%, #a07e4e 80%);
+        border-radius: 30% 40% 30% 40% / 50% 40% 50% 40%;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.3), inset 0 1px 0 #ebd5a0;
+    }
+
+    .page::after {
+        content: "";
+        position: absolute;
+        left: -10px;
+        top: 70px;
+        width: 14px;
+        height: 28px;
+        background: radial-gradient(ellipse at center, #c0a56b 20%, #9b7846 80%);
+        border-radius: 40% 30% 40% 30% / 40% 50% 40% 50%;
+        opacity: 0.7;
+    }
+
+    /* textura de caderno - linhas laterais */
+    .page-content {
+        position: relative;
+        z-index: 2;
+        backdrop-filter: blur(0px);
+    }
+
+    /* animação de virar folha (para folha ativa saindo) */
+    .page.flip-out {
+        transform: rotateY(-150deg) scale(0.96);
+        opacity: 0;
+        pointer-events: none;
+        transition: transform 0.55s ease-in-out, opacity 0.4s;
+        filter: drop-shadow(-8px 0 12px rgba(0,0,0,0.2));
+    }
+
+    /* folha que entra (nova atual) - efeito suave fade */
+    .page.flip-in {
+        animation: pageGlide 0.45s ease-out;
+    }
+
+    @keyframes pageGlide {
+        0% {
+            opacity: 0;
+            transform: translateX(40px) rotateY(10deg);
+        }
+        100% {
+            opacity: 1;
+            transform: translateX(0) rotateY(0);
+        }
+    }
+
+    /* A folha atual é o índice 0 na pilha, destacada */
+    .page.current-page {
+        z-index: 20;
+        box-shadow: 0 20px 35px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255,245,200,0.9);
+    }
+
+    /* botões de virar folha (cantos interativos) */
+    .turn-corner {
+        position: absolute;
+        bottom: 15px;
+        right: 20px;
+        width: 70px;
+        height: 70px;
+        background: radial-gradient(circle at 30% 30%, rgba(200,170,110,0.7), rgba(100,70,35,0.4));
+        clip-path: polygon(100% 0, 0 100%, 100% 100%);
+        cursor: pointer;
+        z-index: 35;
+        border-radius: 0 0 12px 0;
+        transition: 0.2s;
+        backdrop-filter: blur(2px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-end;
+        padding: 0 8px 8px 0;
+        font-size: 28px;
+        color: #4a2e1a;
+        text-shadow: 0 1px 0 #efdfb7;
+    }
+
+    .turn-corner:hover {
+        background: radial-gradient(circle at 30% 30%, rgba(220,190,130,0.9), rgba(130,95,50,0.7));
+        transform: scale(1.02);
+        color: #2c1a0c;
+    }
+
+    /* botão de voltar folha (canto esquerdo) */
+    .turn-corner-left {
+        position: absolute;
+        bottom: 15px;
+        left: 20px;
+        width: 70px;
+        height: 70px;
+        background: radial-gradient(circle at 70% 30%, rgba(180,150,90,0.55), rgba(80,55,30,0.5));
+        clip-path: polygon(0 0, 0 100%, 100% 100%);
+        cursor: pointer;
+        z-index: 35;
+        border-radius: 0 0 0 12px;
+        transition: 0.2s;
+        backdrop-filter: blur(2px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-start;
+        padding: 0 0 8px 12px;
+        font-size: 28px;
+        color: #4a2e1a;
+    }
+
+    .turn-corner-left:hover {
+        background: radial-gradient(circle at 70% 30%, rgba(200,165,105,0.85), rgba(110,75,40,0.7));
+        transform: scale(1.02);
+    }
+
+    /* conteúdo do formulário dentro do caderno */
+    .caderno-form {
+        margin-bottom: 20px;
+    }
+
+    input, textarea, select {
+        width: 100%;
+        padding: 12px 14px;
+        margin-top: 12px;
+        border-radius: 12px;
+        border: 1px solid #ddd0b0;
+        background: #fffcf0;
+        font-size: 16px;
+        font-family: 'Segoe UI', 'Courier New', monospace;
+        transition: all 0.2s;
+        box-shadow: inset 0 1px 3px #0001, 0 1px 0 #fff8;
+    }
+
+    input:focus, textarea:focus, select:focus {
+        border-color: #b87333;
+        outline: none;
+        background: #fffff2;
+        box-shadow: 0 0 0 3px rgba(184,115,51,0.2);
+    }
+
+    textarea {
+        height: 110px;
+        resize: vertical;
+    }
+
+    .btn-salvar {
+        background: #b87333;
+        border: none;
+        font-weight: bold;
+        letter-spacing: 1px;
+        font-size: 18px;
+        margin-top: 20px;
+        padding: 12px;
+        border-radius: 40px;
+        color: white;
+        cursor: pointer;
+        transition: all 0.2s;
+        box-shadow: 0 5px 0 #6b3c17;
+        font-family: monospace;
+    }
+
+    .btn-salvar:active {
+        transform: translateY(2px);
+        box-shadow: 0 2px 0 #6b3c17;
+    }
+
+    .lista-notas-area {
+        margin-top: 35px;
+        border-top: 2px dashed #ddc9a0;
+        padding-top: 20px;
+        max-height: 350px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+
+    .nota-item {
+        background: #fff9ef;
+        border-radius: 20px;
+        padding: 12px 18px;
+        margin-bottom: 14px;
+        border-left: 6px solid #b87333;
+        transition: 0.1s;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+
+    .categoria-badge {
+        font-size: 12px;
+        font-weight: bold;
+        color: #8b6946;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 6px;
+        display: inline-block;
+        background: #f0e3cf;
+        padding: 3px 12px;
+        border-radius: 30px;
+    }
+
+    .nota-titulo {
+        font-size: 1.2rem;
+        font-weight: bold;
+        color: #3e2a1c;
+        margin: 6px 0 4px;
+    }
+
+    .nota-texto {
+        color: #2b2b1f;
+        font-size: 0.9rem;
+        line-height: 1.35;
+        word-break: break-word;
+    }
+
+    .btn-excluir {
+        background: #bc8f6b;
+        border: none;
+        color: white;
+        border-radius: 40px;
+        padding: 6px 16px;
+        font-size: 12px;
+        margin-top: 10px;
+        cursor: pointer;
+        transition: 0.1s;
+        font-weight: bold;
+    }
+
+    .btn-excluir:hover {
+        background: #a5582c;
+    }
+
+    .pesquisa-campo {
+        margin-bottom: 12px;
+        background: #fff5e6;
+        border: 1px solid #e9dbbc;
+    }
+
+    .empty-message {
+        text-align: center;
+        color: #b69b71;
+        padding: 20px;
+        font-style: italic;
+    }
+
+    /* indicador de página */
+    .page-indicator {
+        text-align: right;
+        font-size: 13px;
+        color: #a27e53;
+        margin-top: 12px;
+        font-family: monospace;
+        font-weight: bold;
+    }
+
+    /* responsivo */
+    @media (max-width: 650px) {
+        .page {
+            padding: 20px 16px 20px 28px;
+        }
+        .turn-corner, .turn-corner-left {
+            width: 55px;
+            height: 55px;
+            font-size: 22px;
+        }
+    }
+</style>
+</head>
+<body>
+<div class="notebook-scene">
+    <div class="pages-stack" id="pagesStack">
+        <!-- Página ativa (dinâmica) será gerada aqui via JS, pois o conteúdo e lista mudam conforme folha -->
+        <div class="page current-page" id="activePage">
+            <div class="page-content">
+                <div class="caderno-form">
+                    <input type="text" id="titulo" placeholder="✍️ Título da anotação" autocomplete="off">
+                    <select id="categoria">
+                        <option value="Compras">🛒 Compras</option>
+                        <option value="Documentos">📄 Documentos</option>
+                        <option value="Trabalho">💼 Trabalho</option>
+                        <option value="Pessoal">🌟 Pessoal</option>
+                    </select>
+                    <textarea id="texto" placeholder="Escreva sua anotação no caderno..."></textarea>
+                    <button class="btn-salvar" onclick="salvarNota()">📌 Salvar no caderno</button>
+                </div>
+                <div class="lista-notas-area" id="listaNotasContainer">
+                    <!-- As anotações serão listadas aqui dinamicamente -->
+                </div>
+                <div class="page-indicator" id="pageCounter">Folha 1 • caderno</div>
+            </div>
+            <!-- cantos para virar folha -->
+            <div class="turn-corner" id="nextPageBtn">📄➡️</div>
+            <div class="turn-corner-left" id="prevPageBtn">⬅️📄</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --------------------------------------------------------------
+    // Caderno interativo com Múltiplas "Folhas" virtuais (cada folha guarda seu próprio conjunto de notas)
+    // Cada folha é uma página do caderno. O usuário pode trocar de folha (virar) e cada folha tem suas anotações.
+    // As folhas são armazenadas em um array "folios" no localStorage. Cada folha: { id, notas: [] }
+    // Para manter o charme do caderno, teremos folhas independentes.
+    // --------------------------------------------------------------
+    
+    let folhas = [];           // array de objetos { id: timestamp, notas: [] }
+    let currentFolhaIndex = 0;  // índice da folha ativa
+
+    // Carregar ou inicializar caderno com 1 folha padrão
+    function loadFolhasFromStorage() {
+        const stored = localStorage.getItem("cadernoFolhas");
+        if(stored) {
+            folhas = JSON.parse(stored);
+            // garantir ao menos uma folha
+            if(!folhas.length) {
+                folhas = [{ id: Date.now(), notas: [] }];
+            }
+        } else {
+            // criar primeira folha com notas de exemplo (opcional algumas)
+            folhas = [{ 
+                id: Date.now(), 
+                notas: [
+                    { id: Date.now()+1, titulo: "Bem-vindo(a)!", texto: "Este é seu caderno animado. Cada folha guarda suas notas. Clique nos cantos para virar as páginas.", categoria: "Pessoal" }
+                ]
+            }];
+        }
+        // garantir que cada folha tenha array notas
+        folhas.forEach(f => { if(!f.notas) f.notas = []; });
+        currentFolhaIndex = Math.min(currentFolhaIndex, folhas.length-1);
+        if(currentFolhaIndex < 0) currentFolhaIndex = 0;
+    }
+
+    function saveFolhasToStorage() {
+        localStorage.setItem("cadernoFolhas", JSON.stringify(folhas));
+    }
+
+    // Obter notas da folha atual
+    function getCurrentNotas() {
+        if(!folhas.length) return [];
+        return folhas[currentFolhaIndex].notas;
+    }
+
+    function setCurrentNotas(notasArray) {
+        if(folhas.length) {
+            folhas[currentFolhaIndex].notas = notasArray;
+            saveFolhasToStorage();
+        }
+    }
+
+    // Adicionar nota na folha atual
+    function salvarNota() {
+        const titulo = document.getElementById("titulo").value.trim();
+        const texto = document.getElementById("texto").value.trim();
+        const categoria = document.getElementById("categoria").value;
+        if(titulo === "" || texto === "") {
+            alert("📝 Preencha o título e o texto da anotação!");
+            return;
+        }
+        const novaNota = {
+            id: Date.now(),
+            titulo: titulo,
+            texto: texto,
+            categoria: categoria
+        };
+        const notasAtuais = getCurrentNotas();
+        notasAtuais.push(novaNota);
+        setCurrentNotas(notasAtuais);
+        // limpar campos
+        document.getElementById("titulo").value = "";
+        document.getElementById("texto").value = "";
+        renderizarListaNotas();
+        // feedback sutil: o botão tem animação por css, mas podemos brilhar
+    }
+
+    function deletarNota(idNota) {
+        let notasAtuais = getCurrentNotas();
+        notasAtuais = notasAtuais.filter(nota => nota.id !== idNota);
+        setCurrentNotas(notasAtuais);
+        renderizarListaNotas();
+    }
+
+    // Renderizar lista de notas com pesquisa (na folha atual)
+    function renderizarListaNotas() {
+        const container = document.getElementById("listaNotasContainer");
+        if(!container) return;
+        const pesquisaInput = document.getElementById("pesquisaGlobal");
+        const termo = pesquisaInput ? pesquisaInput.value.toLowerCase() : "";
+        let notas = getCurrentNotas();
+        
+        let notasFiltradas = notas;
+        if(termo) {
+            notasFiltradas = notas.filter(nota => 
+                nota.titulo.toLowerCase().includes(termo) || 
+                nota.texto.toLowerCase().includes(termo)
+            );
+        }
+        
+        if(notasFiltradas.length === 0) {
+            container.innerHTML = `<div class="empty-message">📭 Nenhuma anotação nesta folha. Escreva algo!</div>`;
+            return;
+        }
+        
+        let html = "";
+        notasFiltradas.forEach(nota => {
+            html += `
+                <div class="nota-item">
+                    <span class="categoria-badge">📁 ${escapeHtml(nota.categoria)}</span>
+                    <div class="nota-titulo">${escapeHtml(nota.titulo)}</div>
+                    <div class="nota-texto">${escapeHtml(nota.texto).substring(0, 180)}${escapeHtml(nota.texto).length>180 ? "…" : ""}</div>
+                    <button class="btn-excluir" onclick="deletarNota(${nota.id})">🗑️ Excluir</button>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+        // atualizar contador da folha
+        const pageSpan = document.getElementById("pageCounter");
+        if(pageSpan) pageSpan.innerText = `Folha ${currentFolhaIndex+1} de ${folhas.length} • ${getCurrentNotas().length} anotação(ões)`;
+    }
+    
+    // simples escape
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, function(m) {
+            if(m === '&') return '&amp;';
+            if(m === '<') return '&lt;';
+            if(m === '>') return '&gt;';
+            return m;
+        }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+            return c;
+        });
+    }
+    
+    // ANIMAÇÃO DE VIRAR FOLHA (trocar folha com efeito)
+    let isAnimating = false;
+    
+    async function trocarFolha(delta) {
+        if(isAnimating) return;
+        const newIndex = currentFolhaIndex + delta;
+        if(newIndex < 0 || newIndex >= folhas.length) {
+            // se tentar passar do limite, podemos criar nova folha? Sim! interação criativa: ao tentar próximo além do limite, cria nova folha.
+            if(delta === 1 && newIndex === folhas.length) {
+                // criar nova folha em branco
+                criarNovaFolha(true);
+                return;
+            } else if(delta === -1 && newIndex < 0) {
+                // não faz nada no início
+                return;
+            }
+            return;
+        }
+        
+        const pageElement = document.getElementById("activePage");
+        if(!pageElement) return;
+        
+        isAnimating = true;
+        // adiciona classe flip-out para sumir
+        pageElement.classList.add("flip-out");
+        
+        await new Promise(resolve => setTimeout(resolve, 280));
+        
+        // troca o índice
+        currentFolhaIndex = newIndex;
+        // re-renderizar completamente o conteúdo da página (form e lista)
+        atualizarConteudoPagina();
+        
+        // remove flip-out, adiciona flip-in para animação suave de entrada
+        pageElement.classList.remove("flip-out");
+        pageElement.classList.add("flip-in");
+        
+        setTimeout(() => {
+            pageElement.classList.remove("flip-in");
+            isAnimating = false;
+        }, 450);
+    }
+    
+    function criarNovaFolha(animateAfter = true) {
+        if(isAnimating) return;
+        const novaFolha = {
+            id: Date.now(),
+            notas: []
+        };
+        folhas.push(novaFolha);
+        saveFolhasToStorage();
+        // agora ir para a nova folha (última)
+        const oldIndex = currentFolhaIndex;
+        currentFolhaIndex = folhas.length - 1;
+        if(animateAfter && oldIndex !== currentFolhaIndex) {
+            const pageElement = document.getElementById("activePage");
+            if(pageElement) {
+                isAnimating = true;
+                pageElement.classList.add("flip-out");
+                setTimeout(() => {
+                    atualizarConteudoPagina();
+                    pageElement.classList.remove("flip-out");
+                    pageElement.classList.add("flip-in");
+                    setTimeout(() => {
+                        pageElement.classList.remove("flip-in");
+                        isAnimating = false;
+                    }, 420);
+                }, 260);
+            } else {
+                atualizarConteudoPagina();
+            }
+        } else {
+            atualizarConteudoPagina();
+        }
+        renderizarListaNotas();
+    }
+    
+    function atualizarConteudoPagina() {
+        // recriar conteúdo interno da página ativa preservando os elementos principais
+        const pageDiv = document.getElementById("activePage");
+        if(!pageDiv) return;
+        // manter estrutura, mas trocar html interno do .page-content
+        const pageContentDiv = pageDiv.querySelector(".page-content");
+        if(pageContentDiv) {
+            // preservar referências de eventos? vamos reconstruir com os campos e os mesmos IDs
+            pageContentDiv.innerHTML = `
+                <div class="caderno-form">
+                    <input type="text" id="titulo" placeholder="✍️ Título da anotação" autocomplete="off">
+                    <select id="categoria">
+                        <option value="Compras">🛒 Compras</option>
+                        <option value="Documentos">📄 Documentos</option>
+                        <option value="Trabalho">💼 Trabalho</option>
+                        <option value="Pessoal">🌟 Pessoal</option>
+                    </select>
+                    <textarea id="texto" placeholder="Escreva sua anotação no caderno..."></textarea>
+                    <button class="btn-salvar" onclick="salvarNota()">📌 Salvar no caderno</button>
+                </div>
+                <div class="lista-notas-area" id="listaNotasContainer">
+                    <!-- anotações dinâmicas -->
+                </div>
+                <div class="page-indicator" id="pageCounter">Folha ${currentFolhaIndex+1} de ${folhas.length}</div>
+            `;
+            // recriar também input de pesquisa dentro da página? vou adicionar um campo de pesquisa na parte superior do conteúdo, mas para manter a experiencia, adiciono um campo de busca dentro da folha
+            const pesquisaDiv = document.createElement("div");
+            pesquisaDiv.style.marginBottom = "12px";
+            pesquisaDiv.innerHTML = `<input type="text" id="pesquisaGlobal" class="pesquisa-campo" placeholder="🔍 Pesquisar anotações nesta folha...">`;
+            const primeiroElemento = pageContentDiv.firstChild;
+            pageContentDiv.insertBefore(pesquisaDiv, primeiroElemento);
+            
+            // recriar eventos e renderizar lista
+            const inputPesquisa = document.getElementById("pesquisaGlobal");
+            if(inputPesquisa) {
+                inputPesquisa.addEventListener("input", () => renderizarListaNotas());
+            }
+        }
+        // recriar botoes de virar folha (para garantir eventos)
+        const nextBtn = pageDiv.querySelector("#nextPageBtn");
+        const prevBtn = pageDiv.querySelector("#prevPageBtn");
+        if(nextBtn) {
+            // remove antigo e clona para evitar duplicidade
+            const newNext = nextBtn.cloneNode(true);
+            nextBtn.parentNode.replaceChild(newNext, nextBtn);
+            newNext.addEventListener("click", (e) => {
+                e.stopPropagation();
+                trocarFolha(1);
+            });
+        }
+        if(prevBtn) {
+            const newPrev = prevBtn.cloneNode(true);
+            prevBtn.parentNode.replaceChild(newPrev, prevBtn);
+            newPrev.addEventListener("click", (e) => {
+                e.stopPropagation();
+                trocarFolha(-1);
+            });
+        }
+        // atualizar lista e contador
+        renderizarListaNotas();
+        // atualizar texto do contador novamente
+        const pageSpan = document.getElementById("pageCounter");
+        if(pageSpan) pageSpan.innerText = `Folha ${currentFolhaIndex+1} de ${folhas.length} • ${getCurrentNotas().length} anotação(ões)`;
+    }
+    
+    // inicialização completa
+    function init() {
+        loadFolhasFromStorage();
+        // garantir que currentFolhaIndex esteja dentro
+        if(currentFolhaIndex >= folhas.length) currentFolhaIndex = folhas.length-1;
+        if(currentFolhaIndex<0 && folhas.length) currentFolhaIndex=0;
+        atualizarConteudoPagina();
+        // Eventos para os cantos já são atribuídos dentro do atualizar conteúdo
+        // suporte para redesenho ao pesquisar
+        // já configuramos o listener de pesquisa quando atualiza a página
+    }
+    
+    // Para exclusão global, expor funções
+    window.salvarNota = salvarNota;
+    window.deletarNota = deletarNota;
+    
+    init();
+</script>
+</body>
+</html>
